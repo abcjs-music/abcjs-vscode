@@ -129,6 +129,9 @@ async function requestSvgExport() {
   await panel.webview.postMessage({ command: 'requestSvg' });
 }
 
+// Two clicks on the same note within this window (ms) count as a double-click.
+const DOUBLE_CLICK_MS = 500;
+
 function initializePanel(context: vscode.ExtensionContext) {
   panel = createPanel(context);
   // Each panel owns its click history, even if two panels show the same document.
@@ -137,6 +140,7 @@ function initializePanel(context: vscode.ExtensionContext) {
     version: number;
     start: number;
     end: number;
+    time: number;
   } | undefined;
 
   // Receiving messages from the Viewer.
@@ -151,11 +155,13 @@ function initializePanel(context: vscode.ExtensionContext) {
 
         const { document } = editor;
         const { startChar: start, endChar: end } = message;
+        const now = Date.now();
         const doubleClick = lastClick?.document === document &&
           lastClick.version === document.version &&
-          lastClick.start === start && lastClick.end === end;
+          lastClick.start === start && lastClick.end === end &&
+          now - lastClick.time <= DOUBLE_CLICK_MS;
 
-        lastClick = doubleClick ? undefined : { document, version: document.version, start, end };
+        lastClick = doubleClick ? undefined : { document, version: document.version, start, end, time: now };
         selectNote(editor, start, end, doubleClick);
         break;
       }
