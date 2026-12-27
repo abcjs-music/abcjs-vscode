@@ -126,7 +126,8 @@
             if (!Number.isFinite(duration) || duration <= 0)
                 return;
 
-            ABCJS.synth.playEvent(abcElem.midiPitches, abcElem.midiGraceNotePitches, duration);
+            ABCJS.synth.playEvent(abcElem.midiPitches, abcElem.midiGraceNotePitches, duration)
+                .catch(() => { /* Ignore playback errors, e.g. soundfont failing to load. */ });
         }
 
         /**
