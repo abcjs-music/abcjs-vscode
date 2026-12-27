@@ -93,7 +93,7 @@
             vscode = acquireVsCodeApi();
         }
 
-        var extensionOptions = JSON.parse(`{extensionConfiguration}`);
+        const preview = {previewData};
         var defaultOptions = {
             startingTune: 0,
             clickListener: clickListener,
@@ -102,9 +102,9 @@
                 gchordfont: '"itim-music,Itim" 20'
             },
         }
-        var options = Object.assign({}, defaultOptions, extensionOptions);
+        var options = Object.assign({}, defaultOptions, preview.options);
 
-        var abc = `{editorContent}`;
+        var abc = preview.content;
 
         function applyAudioOptions() {
             if (options.audioCursorColor)
@@ -206,12 +206,34 @@
             }
         }
 
-        function clickListener(abcElem, tuneNumber, classes) {
+        // Set when a drag-edit was sent; the next clickListener call (drag end)
+        // carries stale offsets, so skip its click message and playNote.
+        let skipNextClick = false;
+
+        function clickListener(abcElem, tuneNumber, classes, analysis, drag) {
+            const { startChar, endChar } = abcElem;
+            if (options.dragging && abcElem.pitches?.length === 1 && drag?.step) {
+                skipNextClick = true;
+                vscode.postMessage({
+                    name: 'textUpdate',
+                    previewId: preview.previewId,
+                    startChar,
+                    endChar,
+                    step: drag.step
+                });
+                return;
+            }
+
+            if (skipNextClick) {
+                skipNextClick = false;
+                return;
+            }
+
             vscode.postMessage({
                 name: 'click',
                 //abcElem: abcElem,
-                startChar: abcElem.startChar,
-                endChar: abcElem.endChar,
+                startChar: startChar,
+                endChar: endChar,
                 tuneNumber: tuneNumber,
                 classes: classes
             })
@@ -310,6 +332,7 @@
 
             switch (message.command) {
                 case 'contentChange':
+                    preview.previewId = message.previewId;
                     if (abc !== message.content) {
                         abc = message.content;
                         analyzeContent(abc);

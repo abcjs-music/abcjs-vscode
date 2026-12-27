@@ -8,6 +8,17 @@ import path = require('path');
 // The module 'vscode' contains the VS Code extensibility API
 import * as os from 'os';
 import { pathToFileURL } from 'url';
+import { moveNote, previewRange } from './drag';
+
+let previewDocument: vscode.TextDocument | undefined;
+let previewVersion: number;
+let previewId = 0;
+
+function trackPreview(editor?: vscode.TextEditor) {
+  previewDocument = editor?.document;
+  previewVersion = previewDocument?.version ?? -1;
+  return ++previewId;
+}
 
 let panel: WebviewPanel;
 let outputChannel: vscode.OutputChannel;
@@ -166,6 +177,10 @@ function initializePanel(context: vscode.ExtensionContext) {
         break;
       }
 
+      case 'textUpdate':
+        updateEditorContent(message);
+        break;
+
       case 'svgExport':
         const svg = message.content;
         svgHandler(svg);
@@ -187,7 +202,7 @@ function initializePanel(context: vscode.ExtensionContext) {
 async function showPreview(context: vscode.ExtensionContext) {
   initializePanel(context);
 
-  panel.webview.html = await getHtml(context, getFileNameFromEditor());
+  panel.webview.html = await getHtml(context);
 }
 
 /**
@@ -321,6 +336,13 @@ function readConfiguration(): object {
     // Transposition
     visualTranspose: configuration.get('transposition.visualTranspose'),
     showTransposedSource: configuration.get('transposition.showTransposedSource'),
+    // Drag To Edit
+    dragging: configuration.get('dragToEdit.enabled'),
+    selectionColor: configuration.get('dragToEdit.selectionColor'),
+    dragColor: configuration.get('dragToEdit.dragColor'),
+    selectTypes: configuration.get('dragToEdit.enabled')
+      ? configuration.get('dragToEdit.selectTypes')
+      : undefined,
     // Audio
     audioEnabled: configuration.get('audio.enabled'),
     audioCursorColor: configuration.get('audio.cursorColor'),
@@ -343,7 +365,8 @@ async function updatePreview(
     throw new Error('No preview panel found!');
   }
 
-  const language = eventArgs.document.languageId;
+  if (eventArgs.document !== editor.document) { return; }
+  const language = editor.document.languageId;
 
   // plaintext is for unsaved files.
   if (language !== 'abc' && language !== 'plaintext') {
@@ -355,6 +378,7 @@ async function updatePreview(
 
   await panel.webview.postMessage({
     command: 'contentChange',
+    previewId: trackPreview(editor),
     content: editorContent,
   });
 
@@ -363,21 +387,19 @@ async function updatePreview(
 
 /**
  * Generate the Preview HTML.
- * @param {String} editorContent
  */
-async function getHtml(context: vscode.ExtensionContext, fileName: string) {
-  const editorContent = getCurrentEditorContent();
-
+async function getHtml(context: vscode.ExtensionContext) {
   const filePath = path.join(context.extensionPath, 'res', 'viewer.html');
   //const filePath = panel.webview.asWebviewUri(onDiskPath);
   let html = await loadFileContent(filePath);
 
-  // replace variables
-  html = html.replace('{editorContent}', editorContent);
-  html = html.replace('${fileName}', fileName);
-  html = html.replace('${title}', fileName);
-  const configJson = JSON.stringify(readConfiguration()).replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
-  html = html.replace('{extensionConfiguration}', configJson);
+  const editor = getEditor();
+  const data = JSON.stringify({
+    content: getNormalizedEditorContent(editor),
+    options: readConfiguration(),
+    previewId: trackPreview(editor),
+  }).replace(/</g, '\\u003c');
+  html = html.replace('{previewData}', () => data);
 
   return html;
 }
@@ -392,8 +414,11 @@ function getEditor() {
 }
 
 function selectNote(editor: vscode.TextEditor, start: number, end: number, focus: boolean) {
-  const startPos = editor.document.positionAt(start);
-  const endPos = focus ? startPos : editor.document.positionAt(end);
+  if (editor.document !== previewDocument) { return; }
+  const range = previewRange(editor.document.getText(), start, end);
+  if (!range) { return; }
+  const startPos = editor.document.positionAt(range.from);
+  const endPos = focus ? startPos : editor.document.positionAt(range.to);
   editor.selection = new vscode.Selection(startPos, endPos);
   editor.revealRange(editor.selection);
   if (focus) {
@@ -420,6 +445,29 @@ function getNormalizedEditorContent(editor?: vscode.TextEditor, escapeBackslash 
   }
 
   return content;
+}
+
+function updateEditorContent(message: {
+  previewId: number; startChar: number; endChar: number; step: number;
+}) {
+  const editor = getEditor();
+  if (!editor || editor.document !== previewDocument ||
+      message.previewId !== previewId || editor.document.version !== previewVersion) {
+    return;
+  }
+  const document = editor.document;
+  const config = vscode.workspace.getConfiguration('abcjs-vscode', document.uri);
+  if (config.get('dragToEdit.enabled') !== true) { return; }
+
+  const text = document.getText();
+  const range = previewRange(text, message.startChar, message.endChar);
+  if (!range) { return; }
+  const change = moveNote(text.slice(range.from, range.to), message.step);
+  if (!change) { return; }
+
+  const start = range.from + change.offset;
+  const pitch = new vscode.Range(document.positionAt(start), document.positionAt(start + change.length));
+  void editor.edit(builder => builder.replace(pitch, change.note));
 }
 
 function createPanel(context: vscode.ExtensionContext): WebviewPanel {

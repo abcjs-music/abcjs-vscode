@@ -47,10 +47,18 @@ The Viewer works both with new text files in the editor and existing `.abc` file
 ## Requirements
 
 The abcjs library is currently loaded from CDN and not packaged with the extension.
+Drag-to-edit is off by default. Enabling it lets the preview request pitch changes in the displayed document. A compromised CDN script could request changes without a drag. Enable this feature only if you trust the CDN and the script it serves.
 
 ## Extension Settings
 
 In VSCode Settings, look for `abcjs vscode` configuration section. Editing the settings will apply them immediately to the Viewer. For convenience, you can arrange the window layout and keep the Settings window open in order to apply the settings to the current sheet preview.
+
+Drag-to-edit can be configured with:
+
+- `abcjs-vscode.dragToEdit.enabled`
+- `abcjs-vscode.dragToEdit.selectionColor`
+- `abcjs-vscode.dragToEdit.dragColor`
+- `abcjs-vscode.dragToEdit.selectTypes`
 
 <!--
 Include if your extension adds any VS Code settings through the `contributes.configuration` extension point.
@@ -63,9 +71,7 @@ This extension contributes the following settings:
 * `myExtension.thing`: set to `blah` to do something
 -->
 
-## Known Issues
-
-The line-endings in the file need to be set to LF instead of CRLF (on Windows). Then the offsets will match between the sheet and the abc code.
+Drag a single note to change its pitch. Chords, grace groups and inline fields are left intact. Both LF and CRLF line endings are supported.
 
 ## Release Notes
 
