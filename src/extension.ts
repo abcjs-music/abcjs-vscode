@@ -131,14 +131,34 @@ async function requestSvgExport() {
 
 function initializePanel(context: vscode.ExtensionContext) {
   panel = createPanel(context);
+  // Each panel owns its click history, even if two panels show the same document.
+  let lastClick: {
+    document: vscode.TextDocument;
+    version: number;
+    start: number;
+    end: number;
+  } | undefined;
 
   // Receiving messages from the Viewer.
   panel.webview.onDidReceiveMessage((message) => {
     switch (message.name) {
-      case 'click':
-        // Select the character in the editor.
-        select(message.startChar, message.endChar);
+      case 'click': {
+        const editor = getEditor();
+        if (!editor || editor.document.isClosed) {
+          lastClick = undefined;
+          break;
+        }
+
+        const { document } = editor;
+        const { startChar: start, endChar: end } = message;
+        const doubleClick = lastClick?.document === document &&
+          lastClick.version === document.version &&
+          lastClick.start === start && lastClick.end === end;
+
+        lastClick = doubleClick ? undefined : { document, version: document.version, start, end };
+        selectNote(editor, start, end, doubleClick);
         break;
+      }
 
       case 'svgExport':
         const svg = message.content;
@@ -364,28 +384,14 @@ function getEditor() {
   return editor;
 }
 
-/**
- * Select the code in the editor between the given locations. Used on sheet click.
- * @param {Number} start
- * @param {Number} end
- */
-function select(start: number, end: number) {
-  const editor = getEditor();
-
-  //editor.document.offsetAt()
+function selectNote(editor: vscode.TextEditor, start: number, end: number, focus: boolean) {
   const startPos = editor.document.positionAt(start);
-  const endPos = editor.document.positionAt(end);
-  //outputChannel.appendLine(`positions: ${startPos}, ${endPos}`)
-
-  // vscode.commands.executeCommand("cursorMove", {
-  //   to: "down",
-  //   by: "wrappedLine",
-  //   select: true,
-  //   value: 1
-  // });
-
+  const endPos = focus ? startPos : editor.document.positionAt(end);
   editor.selection = new vscode.Selection(startPos, endPos);
   editor.revealRange(editor.selection);
+  if (focus) {
+    void vscode.window.showTextDocument(editor.document, editor.viewColumn);
+  }
 }
 
 function getNormalizedEditorContent(editor?: vscode.TextEditor, escapeBackslash = false) {
