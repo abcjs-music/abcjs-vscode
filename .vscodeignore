@@ -8,5 +8,6 @@ vsc-extension-quickstart.md
 **/tsconfig.json
 **/jsconfig.json
 **/.eslintrc.json
+**/eslint.config.js
 **/*.map
 **/*.ts
