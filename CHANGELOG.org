@@ -4,6 +4,27 @@ All notable changes to the "abcjs-editor" extension will be documented in this f
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+** 2.10.0
+
+Add Show Preview button to the editor title bar.
+Drag notes in the preview to change their pitch, with validated drag requests, single-pitch edits and CRLF-aware offsets.
+Double-click a note to focus its source text for editing (clicks within 500 ms).
+Play selected notes when clicked in the preview. The setting is under the audio configuration and playback is guarded on audio availability and valid measure duration.
+Scope note clicks to each preview and document.
+Fix millisecondsPerMeasure and handle playEvent promise rejection in note playback.
+Dependency updates.
+
+** 2.9.1
+
+Fix escapes. https://github.com/abcjs-music/abcjs-vscode/issues/8
+Package updates.
+
+** 2.9.0
+
+Add audio playback with synthesized sound and audio configuration settings.
+Stability and security improvements and fixes.
+Build fix and dependency updates.
+
 ** 2.8.2
 
 Update abcjs to 6.6.0.

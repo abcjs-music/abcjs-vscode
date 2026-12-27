@@ -9,6 +9,7 @@ import path = require('path');
 import * as os from 'os';
 import { pathToFileURL } from 'url';
 import { moveNote, previewRange } from './drag';
+import { ClickRecord, isDoubleClick, normalizeContent, serializeForWebview } from './preview';
 
 let previewDocument: vscode.TextDocument | undefined;
 let previewVersion: number;
@@ -146,13 +147,7 @@ const DOUBLE_CLICK_MS = 500;
 function initializePanel(context: vscode.ExtensionContext) {
   panel = createPanel(context);
   // Each panel owns its click history, even if two panels show the same document.
-  let lastClick: {
-    document: vscode.TextDocument;
-    version: number;
-    start: number;
-    end: number;
-    time: number;
-  } | undefined;
+  let lastClick: ClickRecord<vscode.TextDocument> | undefined;
 
   // Receiving messages from the Viewer.
   panel.webview.onDidReceiveMessage((message) => {
@@ -166,13 +161,11 @@ function initializePanel(context: vscode.ExtensionContext) {
 
         const { document } = editor;
         const { startChar: start, endChar: end } = message;
-        const now = Date.now();
-        const doubleClick = lastClick?.document === document &&
-          lastClick.version === document.version &&
-          lastClick.start === start && lastClick.end === end &&
-          now - lastClick.time <= DOUBLE_CLICK_MS;
-
-        lastClick = doubleClick ? undefined : { document, version: document.version, start, end, time: now };
+        const current: ClickRecord<vscode.TextDocument> = {
+          document, version: document.version, start, end, time: Date.now(),
+        };
+        const doubleClick = isDoubleClick(lastClick, current, DOUBLE_CLICK_MS);
+        lastClick = doubleClick ? undefined : current;
         selectNote(editor, start, end, doubleClick);
         break;
       }
@@ -394,11 +387,11 @@ async function getHtml(context: vscode.ExtensionContext) {
   let html = await loadFileContent(filePath);
 
   const editor = getEditor();
-  const data = JSON.stringify({
+  const data = serializeForWebview({
     content: getNormalizedEditorContent(editor),
     options: readConfiguration(),
     previewId: trackPreview(editor),
-  }).replace(/</g, '\\u003c');
+  });
   html = html.replace('{previewData}', () => data);
 
   return html;
@@ -431,20 +424,10 @@ function getNormalizedEditorContent(editor?: vscode.TextEditor, escapeBackslash 
     return '';
   }
 
-  let content = editor.document.getText();
-
-  // Only needed when the content is embedded into a JS template literal
-  // (see getCurrentEditorContent). The postMessage path uses structured
-  // cloning, so doubling here would leak literal backslashes into abcjs.
-  if (escapeBackslash) {
-    content = content.replaceAll('\\', '\\\\');
-  }
-
-  if (editor.document.eol === vscode.EndOfLine.CRLF) {
-    content = content.replace(/\r\n/g, '\n');
-  }
-
-  return content;
+  // See normalizeContent in preview.ts for why CRLF is collapsed and when
+  // backslashes are doubled.
+  const eol = editor.document.eol === vscode.EndOfLine.CRLF ? 'CRLF' : 'LF';
+  return normalizeContent(editor.document.getText(), eol, escapeBackslash);
 }
 
 function updateEditorContent(message: {
