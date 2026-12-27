@@ -85,7 +85,28 @@ The package manager is npm.
 
 ### Publishing
 
-#### GUI
+Publishing runs from GitHub Actions using trusted publishing (OIDC) — no personal access token (PAT) is stored anywhere. Microsoft retires global PATs on January 27, 2027.
+
+Prerequisites (one-time):
+
+- `.github/workflows/publish.yml` is on `master` (tag pushes only trigger workflows on the default branch).
+- A trusted publishing policy on the [Marketplace publisher page](https://marketplace.visualstudio.com/manage/publishers/alensiljak) trusts this repository and that workflow for publisher `alensiljak`.
+
+#### Making a release
+
+1. Bump `"version"` in `package.json` and add an entry to `CHANGELOG.org`.
+2. Commit, then tag that commit with the same version (leading `v`) and push the tag:
+
+```sh
+git tag v2.10.1
+git push origin v2.10.1
+```
+
+3. The workflow verifies that the tag matches the `package.json` version, runs lint and the unit tests, and publishes with `npx @vscode/vsce publish --oidc`. Follow the run under the repository's Actions tab; the extension appears on the Marketplace a few minutes later.
+
+The tag only triggers the workflow — the published version is always the one in `package.json` at the tagged commit, which is why the guard step fails the run if the two differ.
+
+#### Manual upload (alternative)
 
 ```sh
 npx vsce package
@@ -93,17 +114,9 @@ npx vsce package
 
 Then, from the [publishers page](https://marketplace.visualstudio.com/manage/publishers/alensiljak), upload the .vsix package.
 
-#### CLI
+#### CLI with a PAT (deprecated)
 
-Requires a personal access token (PAT). These are getting deprecated.
-
-```sh
-npm run compile
-#or
-npm run build
-
-~~npm run publish~~
-```
+`npm run publish` (`npx vsce publish`) still works with a personal access token, but PATs are deprecated and global PATs stop working on January 27, 2027. Prefer the tag-driven workflow above.
 
 - [Bundling](https://code.visualstudio.com/api/working-with-extensions/bundling-extension)
 

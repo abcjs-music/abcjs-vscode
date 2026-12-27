@@ -1,0 +1,41 @@
+name: Publish to Visual Studio Marketplace
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # required to request the OIDC token for trusted publishing
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Verify the tag matches the package.json version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::Tag '$GITHUB_REF_NAME' does not match the package.json version '$version'."
+            echo "Tag the commit that bumped the version, e.g. git tag v$version."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint and run unit tests
+        run: npm run test-unit
+
+      - name: Publish to the Marketplace (trusted publishing, no PAT)
+        run: npx @vscode/vsce publish --oidc

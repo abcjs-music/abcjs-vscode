@@ -17,5 +17,5 @@ Guidance for coding agents working in this repo. Project basics — features, us
 - Grammar source is `abc.tmGrammar.tmLanguage.yml`; `abc.tmGrammar.json` is generated from it — edit the YAML, not the JSON.
 - Changelog is `CHANGELOG.org` (Org format, not Markdown). Bump the version in `package.json` when releasing.
 - The abcjs library is loaded from a CDN at runtime, not bundled with the extension.
-- Publishing: `npx vsce package`, then upload the .vsix from the Marketplace publisher page (see README). `publish.cmd` and `npm run publish` are deprecated (PAT-based).
+- Publishing: bump the version in `package.json` + `CHANGELOG.org`, tag the commit `vX.Y.Z` and push the tag — `.github/workflows/publish.yml` publishes via OIDC trusted publishing (see README). Manual alternative: `npx vsce package`, then upload the .vsix from the Marketplace publisher page. `publish.cmd` and `npm run publish` are deprecated (PAT-based).
 - Files must use LF line endings for sheet-to-code offsets to match (see README "Known Issues").
