@@ -118,6 +118,17 @@
             reload();
         }
 
+        function playNote(abcElem) {
+            if (!options.playSelectedNotes || options.audioEnabled === false || !synthControl || !abcElem.midiPitches?.length)
+                return;
+
+            const duration = visualObj?.millisecondsPerMeasure?.();
+            if (!Number.isFinite(duration) || duration <= 0)
+                return;
+
+            ABCJS.synth.playEvent(abcElem.midiPitches, abcElem.midiGraceNotePitches, duration);
+        }
+
         /**
          * Run abcjs, render the score from ABC notation.
          */
@@ -203,6 +214,7 @@
                 tuneNumber: tuneNumber,
                 classes: classes
             })
+            playNote(abcElem);
         }
 
         function CursorControl() {
