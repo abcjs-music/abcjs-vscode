@@ -4,6 +4,10 @@ on:
   push:
     tags:
       - 'v*'
+  # Manual run verifies the trusted publishing handshake without publishing.
+  # The Marketplace policy matches the workflow FILE name (publish.yml),
+  # which is why this check lives in this file rather than a separate one.
+  workflow_dispatch:
 
 jobs:
   publish:
@@ -12,16 +16,18 @@ jobs:
       contents: read
       id-token: write # required to request the OIDC token for trusted publishing
     steps:
-      - name: Check out the tagged commit
+      - name: Check out the repository
         uses: actions/checkout@v4
 
       - name: Set up Node.js
+        if: github.event_name == 'push'
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
       - name: Verify the tag matches the package.json version
+        if: github.event_name == 'push'
         run: |
           tag="${GITHUB_REF_NAME#v}"
           version="$(node -p "require('./package.json').version")"
@@ -32,10 +38,46 @@ jobs:
           fi
 
       - name: Install dependencies
+        if: github.event_name == 'push'
         run: npm ci
 
       - name: Lint and run unit tests
+        if: github.event_name == 'push'
         run: npm run test-unit
 
+      - name: Verify trusted publishing handshake (manual run only, does not publish)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          # Same handshake 'vsce publish --oidc' performs (see @vscode/vsce out/oidc.js):
+          # 1. Request a GitHub OIDC token for the Marketplace audience.
+          id_token=$(curl -s -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=marketplace.visualstudio.com" | jq -r '.value // empty')
+          if [ -z "$id_token" ]; then
+            echo "::error::Could not obtain a GitHub OIDC token. Check the job's 'id-token: write' permission."
+            exit 1
+          fi
+          # 2. Exchange it for a Marketplace session token. The credential is never printed.
+          response=$(curl -s -w $'\n%{http_code}' -X POST \
+            "https://marketplace.visualstudio.com/_apis/gallery/token?api-version=7.2-preview.1" \
+            -H "Accept: application/json" \
+            -H "Authorization: FederatedToken ${id_token}" \
+            -H "Content-Type: application/json" \
+            -H "User-Agent: vsce" \
+            -d '{"publisherName":"alensiljak"}')
+          status=${response##*$'\n'}
+          body=${response%$'\n'*}
+          if [[ "$status" =~ ^2[0-9][0-9]$ ]] && echo "$body" | jq -e '.credential // empty' > /dev/null 2>&1; then
+            echo "SUCCESS: Marketplace accepted the OIDC token and returned a session credential."
+            echo "The trusted publishing policy matches this repository and workflow file 'publish.yml'."
+          else
+            echo "::error::OIDC token exchange failed with HTTP $status:"
+            echo "$body" | head -c 500
+            echo
+            echo "Check that the Marketplace policy trusts repository 'abcjs-music/abcjs-vscode' and workflow file 'publish.yml'."
+            exit 1
+          fi
+
       - name: Publish to the Marketplace (trusted publishing, no PAT)
+        if: github.event_name == 'push'
         run: npx @vscode/vsce publish --oidc
